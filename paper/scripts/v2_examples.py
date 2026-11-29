@@ -17,7 +17,10 @@ that no v2 data is needed) among the rows that play the example's role:
 
 ``example_id`` raises if no such row overlaps the v2 box by at least
 ``MIN_IOU``, and lists the rows nearby: the example then has to be chosen
-anew under the new pipeline (by the author).
+anew under the new pipeline (by the author). Such examples are given per
+pipeline (``chosen``, ``resolve``): the single-window detector's harmonic copy
+and duplicate of Fig. 9B and the missed chirp of Fig. S4A (author, 2026-11-29,
+among the candidates of ``find_examples_sw.py``).
 """
 
 from __future__ import annotations
@@ -91,6 +94,30 @@ def example_id(rows: pd.DataFrame, recording: str, v2_id: int) -> int:
         raise LookupError(msg)
     best = rows[ok].assign(iou=iou[ok]).sort_values(["iou", "score"], ascending=False).iloc[0]
     return int(best.chirp_id)
+
+
+def chosen(spec: dict) -> tuple[str, list[int], bool]:
+    """A per-pipeline example ``{"v2": (snippet, *v2_ids), "sw": (snippet, *ids)}``
+    for the selected pipeline: ``(snippet, ids, native)``. ``native``: the entry
+    is the pipeline's own (its run's chirp ids, chosen by the author where the
+    v2 example has no counterpart); otherwise the v2 entry, whose ids
+    ``example_ids`` resolves."""
+    name = paper_config.PIPELINE_NAME
+    snippet, *ids = spec.get(name, spec["v2"])
+    return snippet, [int(i) for i in ids], name in spec
+
+
+def resolve(rows: pd.DataFrame, recording: str, spec: dict) -> list[int]:
+    """The selected run's chirp ids of a per-pipeline example (``chosen``), for
+    the rows of its snippet."""
+    _, ids, native = chosen(spec)
+    if not native:
+        return example_ids(rows, recording, ids)
+    missing = sorted(set(ids) - set(rows.chirp_id))
+    if missing:
+        msg = f"{recording}: chirps {missing} of the {paper_config.PIPELINE_NAME} example not in the rows"
+        raise KeyError(msg)
+    return ids
 
 
 def example_ids(rows: pd.DataFrame, recording: str, v2_ids) -> list[int]:

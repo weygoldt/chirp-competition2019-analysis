@@ -88,6 +88,7 @@ TARGETS_N = {
     "0.9-1": {"winner": 15, "loser": 15, "other": 6},
 }
 FILLERS = 20
+WEIGHTS = "poststratified"  # score: or "design" (real_v1's estimator; --weights)
 THRESHOLDS = tuple(t for t in S.THRESHOLDS if t >= SCORE_BINS[0])
 KEY = ["t_start_s", "t_end_s", "f_low_hz", "f_high_hz", "score"]
 COLS = ["recording", "chirp_id", "t_start_s", "t_end_s", "t_center_s", "f_low_hz", "f_high_hz",
@@ -339,12 +340,33 @@ def build(args: argparse.Namespace) -> None:
 # ---------------------------------------------------------------------------
 # score
 # ---------------------------------------------------------------------------
+def poststratify(t: pd.DataFrame) -> pd.DataFrame:
+    """Scale each stratum's weights so that they sum to the stratum's pool size.
+
+    The builders (build_session.sample_cells, as real_v1's) spread a stratum's n
+    items over its recordings by water-filling: with fewer items than
+    recordings, the first n recordings in name (= date) order get one item each
+    and the others none, so their rows have inclusion probability 0 and the
+    design weights (cell_N / n) sum to the sampled recordings' rows only (real_v1
+    2019: 51% of the frame; the "other" strata 0.2-13%). Rescaling per stratum
+    restores each stratum's share of the frame; within a stratum it assumes the
+    sampled recordings stand for the others (``WEIGHTS = "poststratified"``)."""
+    t = t.copy()
+    total = t.groupby("stratum")["w"].transform("sum")
+    t["w_design"] = t["w"]
+    t["coverage"] = total / t["stratum_N"]
+    t["w"] = t["w"] * t["stratum_N"] / total
+    return t
+
+
 def scored_items(base: Path, labels_sw: Path | None) -> tuple[pd.DataFrame, dict]:
     """One row per labelled item of P (old items) and N (new items): part,
     stratum, weight, verdict, the new row's score / status / tracks."""
     old_truth = pd.read_parquet(OLD_TRUTH)
     old = S.design_weights(S.candidate_table(old_truth, S.read_labels(LABELS_OUT)))
     old = old[old["stratum"].str.startswith("main/") & (old["dataset"] == DATASET) & old["labelled"]]
+    if WEIGHTS == "poststratified":  # over all labelled items of a stratum, then P is a domain
+        old = poststratify(old)
     link = pd.read_parquet(base / "old_items.parquet")
     old = old.merge(link[["candidate_id", "new_part", "new_score", "new_status", "new_track_id",
                           "new_gapfill_track_id", "new_track_df_other_hz", "new_chirp_id"]],
@@ -369,6 +391,8 @@ def scored_items(base: Path, labels_sw: Path | None) -> tuple[pd.DataFrame, dict
         info["cross_session"] = cross_session(t, old_truth)
         t = S.design_weights(t[t["stratum"].str.startswith("new/")])
         t = t[t["labelled"]]
+        if WEIGHTS == "poststratified":
+            t = poststratify(t)
         parts.append(pd.DataFrame({
             "part": "N", "candidate_id": t["candidate_id"], "stratum": "new:" + t["stratum"],
             "recording": t["recording"], "w": t["w"], "y": t["y"], "label": t["label"],
@@ -500,7 +524,7 @@ def score(args: argparse.Namespace) -> None:
         "marks_2019": int(rec["per_window"]["marks"].sum()) if len(rec["per_window"]) else 0,
         "N_estimated": bool(complete),
     }
-    metrics = {"progress": progress, "frame": {k: frame_info[k] for k in (
+    metrics = {"weights": WEIGHTS, "progress": progress, "frame": {k: frame_info[k] for k in (
         "new_frame_rows", "P", "N", "N_share_score_ge_0.5", "match_iou", "p_min_old_score")},
         "retest": old_metrics["retest"], "cross_session": info.get("cross_session", {"pairs": 0}),
         "new_run": str(args.new_run)}
@@ -560,7 +584,11 @@ def main() -> None:
     ap.add_argument("--labels-sw", type=Path, default=LABELS_SW)
     ap.add_argument("--scale", type=float, default=1.0, help="build: multiply TARGETS_N")
     ap.add_argument("--check-identity", action="store_true")
+    ap.add_argument("--weights", choices=["poststratified", "design"], default=WEIGHTS,
+                    help="score: weights per stratum rescaled to the pool (default) or "
+                    "real_v1's design weights (the identity check needs these)")
     args = ap.parse_args()
+    globals()["WEIGHTS"] = args.weights
     {"frame": frame, "build": build, "score": score}[args.step](args)
 
 

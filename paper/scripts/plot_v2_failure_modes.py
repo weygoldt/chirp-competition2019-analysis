@@ -14,9 +14,11 @@ threshold); one key for all panels (only the symbols drawn). Power in dB re
 Only failures that can be checked by eye, or against hand labels, are
 marked:
 
-A   2019-12-09-10_00, 4312-4328 s, inside a hand-labelled test region:
-    hand labels (triangles above the image) against detections. One faint
-    labelled chirp scored 0.33 and is below the operating threshold
+A   2019-12-09-10_00, inside a hand-labelled test region (``LABELLED_EXAMPLE``:
+    4312-4328 s for v2, 4272.3-4288.3 s for the single-window detector):
+    hand labels (triangles above the image) against detections. One
+    labelled chirp is scored below the operating threshold (v2 0.33, the
+    single-window detector 0.79)
     (enlarged at right, with the levels and the frequency range of the main
     panel; two dashed lines mark the enlarged time span); if any,
     detections without a label get a "?". The tracks are drawn as the
@@ -74,12 +76,17 @@ import pandas as pd
 import v2_fig_common as C
 from manuscript_stats import write_stats
 from style import set_light_style
-from v2_examples import example_id, example_ids
+from v2_examples import chosen, example_ids, resolve
 
 NAME = "plot_v2_failure_modes"
 # example chirps by their pipeline-v2 ids (the author chose them there;
 # v2_examples.example_id finds the selected run's box at the same place)
-MISSED_A = 4080  # 2019-12-09-10_00, v2 score 0.33, on a hand-labelled chirp
+# A: the hand-labelled window and its labelled chirp below the operating
+# threshold, per pipeline (v2_examples.chosen): v2 chirp 4080 (score 0.33) in
+# 4312-4328 s; the single-window detector detects that one (0.818), so its own
+# example (author, 2026-11-29, find_examples_sw.py window #0): chirp 2401 (score
+# 0.786) in 4272.3-4288.3 s, the same recording and labelled region
+LABELLED_EXAMPLE = {"v2": ("f3_labelled", 4080), "sw": ("f3_labelled_sw", 2401)}
 CLOSE_1 = 14783  # 2019-12-09-10_00
 CLOSE_2 = (2974, 2975)  # 2020-03-13-10_00
 DRAWN: set[str] = set()  # symbols drawn in the panels (the key lists only these)
@@ -172,7 +179,7 @@ def draw_tracks(ax, snip, fish, t0, t1, **kw):
 # A: hand-labelled region and the missed chirp
 # ---------------------------------------------------------------------------
 def panel_labelled(ax, ax_zoom, fig, report, stats):
-    snip = C.load_snippet("f3_labelled")
+    snip = C.load_snippet(chosen(LABELLED_EXAMPLE)[0])
     m = snip["meta"]
     t0, t1 = m["t_start_s"], m["t_end_s"]
     f0, f1 = 650, 960
@@ -187,11 +194,11 @@ def panel_labelled(ax, ax_zoom, fig, report, stats):
     kept = drawn[drawn.drawn_as.isin(["assigned", "unassigned"])]
     lab_c, unmatched_lab, unmatched_det = match_labels(labels, kept)
     C.label_marks(ax, lab_c - t0)
-    missed_id = example_id(rows, m["recording"], MISSED_A)
+    (missed_id,) = resolve(rows, m["recording"], LABELLED_EXAMPLE)
     miss = rows.set_index("chirp_id").loc[missed_id]
     if miss.operating:
-        msg = (f"chirp {missed_id} (v2 {MISSED_A}; score {miss.score:.2f}) is not below the "
-               f"threshold {C.OPERATING}: panel A's missed chirp needs a new example")
+        msg = (f"chirp {missed_id} (score {miss.score:.2f}) is not below the threshold "
+               f"{C.OPERATING}: panel A's missed chirp needs a new example")
         raise ValueError(msg)
     C.draw_missed(ax, miss, t0)
     DRAWN.add("missed")
@@ -231,7 +238,7 @@ def panel_labelled(ax, ax_zoom, fig, report, stats):
         "detections_without_label": unmatched_det[
             ["chirp_id", "t_center_s", "score", "track_id", "emitter_hz"]
         ].round(3).to_dict(orient="records"),
-        "missed": {"chirp_id": missed_id, "v2_chirp_id": MISSED_A, "score": float(miss.score),
+        "missed": {"chirp_id": missed_id, "score": float(miss.score),
                    "t_center_s": float(miss.t_center_s),
                    "box_hz": [float(miss.f_low_hz), float(miss.f_high_hz)]},
         "zoom_s": [zt0, zt1],

@@ -21,14 +21,16 @@ A   detection and assignment on 8.2 s of one recording (2020-06-02-10_00,
     2026-11-24): every detection at the operating threshold as a box with the
     predicted emitter EOD$f$ (circle), assigned to the track nearest the
     predicted emitter (if within 20 Hz; not drawn since round 3);
-B   post-processing removes a box on the second harmonic (2020-05-29-10_00,
-    one detector tile: v2 chirp 2084 on the second harmonic of v2 chirp 2085)
-    and a duplicate box on one chirp (2019-12-02-10_00, v2 chirps 244 kept /
-    245 removed, both above the operating threshold of 0.8): kept boxes
-    solid, removed ones dashed and translucent;
-C   the decoder's estimates (calibrated) of a small and a big chirp of the
-    2020-05-29 tile (v2 chirps 2085, the fundamental of B's harmonic copy,
-    and 2086) as double-headed arrows, next to their instantaneous-frequency
+B   post-processing removes a box on the second harmonic and a duplicate box
+    on one chirp, both above the operating threshold of 0.8 (per pipeline,
+    ``HARMONIC_EXAMPLE``, ``DUP_EXAMPLE``: v2 the tile's chirp 2085 with its
+    copy 2084 and 2019-12-02-10_00's 244 / 245; the single-window detector
+    2020-03-16-10_00's 3971 / 3972 and 2020-03-19-10_00's 5687 / 5689, the
+    author's choices of 2026-11-29): kept boxes solid, removed ones dashed and
+    translucent;
+C   the decoder's estimates (calibrated) of a small and a big chirp of one
+    detector tile (2020-05-29-10_00; v2 chirps 2085 and 2086) as
+    double-headed arrows, next to their instantaneous-frequency
     traces extracted from the raw recording: two independent estimates. The
     decoder outputs four scalars per box (height, FWHM, 10 % width,
     undershoot), each with a calibrated SD (``chirpdetector.params``:
@@ -72,7 +74,7 @@ from matplotlib.patches import FancyArrowPatch
 
 import v2_fig_common as C
 from manuscript_stats import write_stats
-from v2_examples import example_id, example_ids
+from v2_examples import chosen, example_ids, resolve
 from style import other_color, set_light_style
 
 NAME = "plot_v2_pipeline_explainer"
@@ -96,12 +98,18 @@ DETECT = {
     "scalebar": (7.6, 662.0),
 }
 
-# B and C: one detector tile (2020-05-29-10_00, 10850.4-10853.6 s); v2 ids
+# C: one detector tile (2020-05-29-10_00, 10850.4-10853.6 s); v2 ids
 TILE_SNIPPET = "f1_tile"
 TILE = (10850.4, 10853.6)
-SMALL, BIG, HARMONIC = 2085, 2086, 2084
-# duplicate example (author's choice 2026-11-16): both boxes >= 0.8; v2 ids
-DUP_SNIPPET, DUP_KEPT, DUP_DROPPED = "f1_dup", 244, 245
+SMALL, BIG = 2085, 2086
+# B: post-processing examples per pipeline, (snippet, kept chirp, removed box)
+# (v2_examples.chosen). v2: the author's choices among v2's detections (v2 ids:
+# the tile's small chirp 2085 and its harmonic copy 2084; the duplicate pair
+# 244/245, 2026-11-16, both boxes >= 0.8). sw: the author's choices of
+# 2026-11-29 among find_examples_sw.py's candidates (the single-window run's
+# ids; there v2's copy scores 0.49 and v2's duplicate is kept as a chirp)
+HARMONIC_EXAMPLE = {"v2": ("f1_tile", 2085, 2084), "sw": ("f1_harm_sw", 3971, 3972)}
+DUP_EXAMPLE = {"v2": ("f1_dup", 244, 245), "sw": ("f1_dup_sw", 5687, 5689)}
 
 TRACE_COLOR = other_color  # the measured frequency trace (indigo of Figs. 5-7)
 TRACE_LW = 0.9
@@ -210,7 +218,7 @@ def parameter_schematic(ax):
     dim_arrow(ax, (xc - hw, half), (xc + hw, half), shrink_a=1.2, shrink_b=1.2, ms=4.2)
 
 
-def rail(fig, det, tile):
+def rail(fig, det, harm):
     xs = np.linspace(L, R - RAIL_W, 5)
     axs = [C.axes_cm(fig, x, RAIL_Y0, RAIL_W, RAIL_H) for x in xs]
 
@@ -243,11 +251,11 @@ def rail(fig, det, tile):
     for r in (a, b):
         C.fish_box(axs[2], r, t0, fish, ms=2.4)
     # B post-processing: the harmonic copy, removed
-    tby, tfish = tile["rows"].set_index("chirp_id"), tile["fish"]
-    s, h = tby.loc[tile["ids"]["small"]], tby.loc[tile["ids"]["harmonic"]]
+    hby, hfish = harm["rows"].set_index("chirp_id"), harm["fish"]
+    s, h = hby.loc[harm["ids"]["fundamental"]], hby.loc[harm["ids"]["copy"]]
     t0, t1 = s.t_center_s - 0.3, s.t_center_s + 0.3
-    C.show_power(axs[3], tile["snip"], t0, t1, 590, 1510)
-    C.fish_box(axs[3], s, t0, tfish, marker=False)
+    C.show_power(axs[3], harm["snip"], t0, t1, 590, 1510)
+    C.fish_box(axs[3], s, t0, hfish, marker=False)
     C.dropped_box(axs[3], h, t0)
     # C parameters: scalars (height, widths), drawn as a schematic
     parameter_schematic(axs[4])
@@ -327,9 +335,9 @@ def panel_detection(ax, det, report) -> dict:
 # ---------------------------------------------------------------------------
 # B: post-processing
 # ---------------------------------------------------------------------------
-def panel_harmonic(ax, tile):
-    snip, by, fish = tile["snip"], tile["rows"].set_index("chirp_id"), tile["fish"]
-    h, f = by.loc[tile["ids"]["harmonic"]], by.loc[tile["ids"]["small"]]
+def panel_harmonic(ax, harm):
+    snip, by, fish = harm["snip"], harm["rows"].set_index("chirp_id"), harm["fish"]
+    h, f = by.loc[harm["ids"]["copy"]], by.loc[harm["ids"]["fundamental"]]
     t0, t1 = f.t_center_s - 0.3, f.t_center_s + 0.3
     _, lv = C.show_power(ax, snip, t0, t1, 580, 1520)
     C.draw_tracks(ax, snip, fish, t0, t1)
@@ -342,18 +350,22 @@ def panel_harmonic(ax, tile):
             va="center", **C.ANNOT)
     C.spec_yaxis(ax, ticks=[600, 800, 1000, 1200, 1400])
     C.scalebar(ax, 0.51, 960, 0.1, "100 ms")
-    return {"harmonic": int(h.name), "harmonic_box": [float(h.f_low_hz), float(h.f_high_hz)],
+    return {"recording": snip["meta"]["recording"], "fundamental": int(f.name),
+            "harmonic": int(h.name), "harmonic_box": [float(h.f_low_hz), float(h.f_high_hz)],
             "harmonic_emitter_hz": float(h.emitter_hz),
             "fundamental_track_hz": float(f.track_hz), "score": float(h.score),
             "levels_db": lv}
 
 
 def panel_duplicate(ax):
-    snip = C.load_snippet(DUP_SNIPPET)
+    snip = C.load_snippet(chosen(DUP_EXAMPLE)[0])
     rows = C.window(snip, snip["meta"]["t_start_s"], snip["meta"]["t_end_s"])
     by = rows.set_index("chirp_id")
-    kept, dropped = example_ids(rows, snip["meta"]["recording"], [DUP_KEPT, DUP_DROPPED])
+    kept, dropped = resolve(rows, snip["meta"]["recording"], DUP_EXAMPLE)
     k, d = by.loc[kept], by.loc[dropped]
+    if not (k.chirp and d.operating and d.pp_drop_reason == "duplicate"):
+        msg = f"duplicate example {kept}/{dropped}: not a kept chirp and its removed duplicate"
+        raise ValueError(msg)
     t0, t1 = k.t_center_s - 0.3, k.t_center_s + 0.3
     fish, _ = C.fish_styles(snip, t0 - 2, t1 + 2)
     _, lv = C.show_power(ax, snip, t0, t1, 580, 1520)
@@ -487,9 +499,25 @@ def tile_data() -> dict:
     rows = rows[rows.operating]
     fish, order = C.fish_styles(snip, *TILE)
     rec = snip["meta"]["recording"]
-    small, big, harmonic = example_ids(rows, rec, [SMALL, BIG, HARMONIC])
+    small, big = example_ids(rows, rec, [SMALL, BIG])
     return {"snip": snip, "rows": rows, "fish": fish, "order": order,
-            "ids": {"small": small, "big": big, "harmonic": harmonic}}
+            "ids": {"small": small, "big": big}}
+
+
+def harmonic_data() -> dict:
+    """B's harmonic example (``HARMONIC_EXAMPLE``): its snippet's operating rows,
+    fish, and the ids of the kept fundamental and its removed copy."""
+    snip = C.load_snippet(chosen(HARMONIC_EXAMPLE)[0])
+    m = snip["meta"]
+    rows = C.window(snip, m["t_start_s"], m["t_end_s"])
+    rows = rows[rows.operating]
+    fund, copy = resolve(rows, m["recording"], HARMONIC_EXAMPLE)
+    by = rows.set_index("chirp_id")
+    if not (by.loc[fund].chirp and by.loc[copy].pp_drop_reason == "harmonic"):
+        msg = f"harmonic example {fund}/{copy}: not a kept chirp and its removed copy"
+        raise ValueError(msg)
+    fish, _ = C.fish_styles(snip, m["t_start_s"], m["t_end_s"])
+    return {"snip": snip, "rows": rows, "fish": fish, "ids": {"fundamental": fund, "copy": copy}}
 
 
 def main() -> None:
@@ -510,8 +538,9 @@ def main() -> None:
                    f"{tile['ids'][key]}: re-run v2_fig_extract.py traces")
             raise ValueError(msg)
 
+    harm = harmonic_data()
     fig = plt.figure(figsize=(W * C.CM, H * C.CM))
-    ax_rail = rail(fig, det, tile)
+    ax_rail = rail(fig, det, harm)
 
     # --- A: detection and assignment (full width) ----------------------------
     ax_b = C.axes_cm(fig, L, B_BOTTOM, R - L, B_H)
@@ -522,7 +551,7 @@ def main() -> None:
     ax_c2 = C.axes_cm(fig, C_X[1], CD_BOTTOM, C_W, CD_H)
     ax_d1 = C.axes_cm(fig, D_X[0], CD_BOTTOM, D_W, CD_H)
     ax_d2 = C.axes_cm(fig, D_X[1], CD_BOTTOM, D_W, CD_H)
-    report["C_harmonic"] = panel_harmonic(ax_c1, tile)
+    report["C_harmonic"] = panel_harmonic(ax_c1, harm)
     report["C_duplicate"] = panel_duplicate(ax_c2)
     # panel titles at the 8-pt base
     for ax, title in ((ax_c1, "harmonic"), (ax_c2, "duplicate")):

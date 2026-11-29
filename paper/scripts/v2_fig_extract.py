@@ -148,6 +148,13 @@ SNIPPETS: dict[str, tuple] = {
     # (track 0) of a draw, not one of the 33 analysed trials (candidate
     # 11406-11412 s)
     "f3_dense": ("2020-03-18-10_34", 11400.3, 11417.62, (560.0, 1040.0)),
+    # the single-window detector's own examples where v2's have no counterpart
+    # (author, 2026-11-29, among find_examples_sw.py's candidates; harmonic #0,
+    # duplicate #2, missed-chirp window #0): pipeline figure B's harmonic copy
+    # and duplicate, failure-mode figure A's hand-labelled window
+    "f1_harm_sw": ("2020-03-16-10_00", 10642.0, 10643.3),
+    "f1_dup_sw": ("2020-03-19-10_00", 9402.36, 9403.56),
+    "f3_labelled_sw": ("2019-12-09-10_00", 4272.3, 4288.3),
 }
 
 # failure-mode figure B: snippets whose chirps get an instantaneous-frequency
