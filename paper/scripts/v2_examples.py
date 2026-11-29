@@ -19,7 +19,8 @@ that no v2 data is needed) among the rows that play the example's role:
 ``MIN_IOU``, and lists the rows nearby: the example then has to be chosen
 anew under the new pipeline (by the author). Such examples are given per
 pipeline (``chosen``, ``resolve``): the single-window detector's harmonic copy
-and duplicate of Fig. 9B and the missed chirp of Fig. S4A (author, 2026-11-29,
+and duplicate of Fig. 9B and the missed chirp of Fig. S4A (recommended and
+taken 2026-11-29 when the author said "continue" without naming others,
 among the candidates of ``find_examples_sw.py``).
 """
 

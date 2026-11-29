@@ -149,7 +149,8 @@ SNIPPETS: dict[str, tuple] = {
     # 11406-11412 s)
     "f3_dense": ("2020-03-18-10_34", 11400.3, 11417.62, (560.0, 1040.0)),
     # the single-window detector's own examples where v2's have no counterpart
-    # (author, 2026-11-29, among find_examples_sw.py's candidates; harmonic #0,
+    # (recommended candidates of find_examples_sw.py, taken 2026-11-29 when the
+    # author said "continue" without naming others; harmonic #0,
     # duplicate #2, missed-chirp window #0): pipeline figure B's harmonic copy
     # and duplicate, failure-mode figure A's hand-labelled window
     "f1_harm_sw": ("2020-03-16-10_00", 10642.0, 10643.3),

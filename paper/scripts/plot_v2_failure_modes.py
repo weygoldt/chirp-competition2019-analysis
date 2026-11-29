@@ -84,7 +84,8 @@ NAME = "plot_v2_failure_modes"
 # A: the hand-labelled window and its labelled chirp below the operating
 # threshold, per pipeline (v2_examples.chosen): v2 chirp 4080 (score 0.33) in
 # 4312-4328 s; the single-window detector detects that one (0.818), so its own
-# example (author, 2026-11-29, find_examples_sw.py window #0): chirp 2401 (score
+# example (find_examples_sw.py window #0, recommended and taken 2026-11-29 when the
+# author said "continue"): chirp 2401 (score
 # 0.786) in 4272.3-4288.3 s, the same recording and labelled region
 LABELLED_EXAMPLE = {"v2": ("f3_labelled", 4080), "sw": ("f3_labelled_sw", 2401)}
 CLOSE_1 = 14783  # 2019-12-09-10_00

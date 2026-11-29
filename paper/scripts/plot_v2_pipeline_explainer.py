@@ -26,7 +26,8 @@ B   post-processing removes a box on the second harmonic and a duplicate box
     ``HARMONIC_EXAMPLE``, ``DUP_EXAMPLE``: v2 the tile's chirp 2085 with its
     copy 2084 and 2019-12-02-10_00's 244 / 245; the single-window detector
     2020-03-16-10_00's 3971 / 3972 and 2020-03-19-10_00's 5687 / 5689, the
-    author's choices of 2026-11-29): kept boxes solid, removed ones dashed and
+    recommended candidates of find_examples_sw.py, taken 2026-11-29 when the
+    author said "continue" without naming others): kept boxes solid, removed ones dashed and
     translucent;
 C   the decoder's estimates (calibrated) of a small and a big chirp of one
     detector tile (2020-05-29-10_00; v2 chirps 2085 and 2086) as
@@ -105,9 +106,10 @@ SMALL, BIG = 2085, 2086
 # B: post-processing examples per pipeline, (snippet, kept chirp, removed box)
 # (v2_examples.chosen). v2: the author's choices among v2's detections (v2 ids:
 # the tile's small chirp 2085 and its harmonic copy 2084; the duplicate pair
-# 244/245, 2026-11-16, both boxes >= 0.8). sw: the author's choices of
-# 2026-11-29 among find_examples_sw.py's candidates (the single-window run's
-# ids; there v2's copy scores 0.49 and v2's duplicate is kept as a chirp)
+# 244/245, 2026-11-16, both boxes >= 0.8). sw: the recommended (top-ranked
+# clean) candidates of find_examples_sw.py, taken 2026-11-29 when the author
+# said "continue" without naming others (the single-window run's ids; there
+# v2's copy scores 0.49 and v2's duplicate is kept as a chirp)
 HARMONIC_EXAMPLE = {"v2": ("f1_tile", 2085, 2084), "sw": ("f1_harm_sw", 3971, 3972)}
 DUP_EXAMPLE = {"v2": ("f1_dup", 244, 245), "sw": ("f1_dup_sw", 5687, 5689)}
 
@@ -557,7 +559,7 @@ def main() -> None:
     for ax, title in ((ax_c1, "harmonic"), (ax_c2, "duplicate")):
         ax.text(0.5, 1.04, title, transform=ax.transAxes, ha="center", va="bottom")
     ax_d1.set_ylim(-14, 86)
-    ax_d2.set_ylim(-90, 475)
+    ax_d2.set_ylim(-150, 545)  # the single-window decoder's height of the big chirp: 471 Hz
     panel_trace(ax_d1, traces, tmeta, "small", by_tile.loc[tile["ids"]["small"]], (-40, 40),
                 report)
     panel_trace(ax_d2, traces, tmeta, "big", by_tile.loc[tile["ids"]["big"]], (-100, 150),
