@@ -91,6 +91,12 @@ LABELLED_EXAMPLE = {"v2": ("f3_labelled", 4080), "sw": ("f3_labelled_sw", 2401)}
 CLOSE_1 = 14783  # 2019-12-09-10_00
 CLOSE_2 = (2974, 2975)  # 2020-03-13-10_00
 DRAWN: set[str] = set()  # symbols drawn in the panels (the key lists only these)
+# boxes of this figure, thinner and translucent (author, 2026-11-30: in C the
+# boxes of the dense train hid the chirps): line width and the factor on the
+# edges' opacity, in every panel, the enlargement and the key; the emitter
+# markers stay opaque
+BOX_LW = 0.4
+BOX_ALPHA = 0.6
 
 # the two hard cases for the detector (round 3). ``snippet``: a snippet of
 # v2_fig_extract.SNIPPETS whose meta holds the window and the band shown;
@@ -188,7 +194,7 @@ def panel_labelled(ax, ax_zoom, fig, report, stats):
     rows = C.window(snip, t0, t1)
     _, lv = C.show_power(ax, snip, t0, t1, f0, f1)
     dashed = draw_tracks(ax, snip, fish, t0, t1)
-    drawn = C.draw_detections(ax, rows, fish, t0)
+    drawn = C.draw_detections(ax, rows, fish, t0, lw=BOX_LW, alpha_scale=BOX_ALPHA)
     DRAWN.update(drawn.drawn_as.dropna())
     labels = hand_labels(m["recording"])
     labels = labels[(labels.t_end_s > t0) & (labels.t_start_s < t1)]
@@ -201,7 +207,7 @@ def panel_labelled(ax, ax_zoom, fig, report, stats):
         msg = (f"chirp {missed_id} (score {miss.score:.2f}) is not below the threshold "
                f"{C.OPERATING}: panel A's missed chirp needs a new example")
         raise ValueError(msg)
-    C.draw_missed(ax, miss, t0)
+    C.draw_missed(ax, miss, t0, lw=BOX_LW, alpha=BOX_ALPHA)
     DRAWN.add("missed")
     # "?" above the highest box at that time (clear of every box edge)
     for r in unmatched_det.itertuples():
@@ -221,8 +227,9 @@ def panel_labelled(ax, ax_zoom, fig, report, stats):
     zt0, zt1 = miss.t_center_s - 0.4, miss.t_center_s + 0.4
     C.show_power(ax_zoom, snip, zt0, zt1, f0, f1, levels=lv)
     draw_tracks(ax_zoom, snip, fish, zt0, zt1)
-    DRAWN.update(C.draw_detections(ax_zoom, rows, fish, zt0).drawn_as.dropna())
-    C.draw_missed(ax_zoom, miss, zt0)
+    DRAWN.update(C.draw_detections(ax_zoom, rows, fish, zt0, lw=BOX_LW,
+                                   alpha_scale=BOX_ALPHA).drawn_as.dropna())
+    C.draw_missed(ax_zoom, miss, zt0, lw=BOX_LW, alpha=BOX_ALPHA)
     zl = lab_c[(lab_c > zt0) & (lab_c < zt1)]
     C.label_marks(ax_zoom, zl - zt0)
     ax_zoom.text(0.5 * (miss.t_start_s + miss.t_end_s) - zt0, miss.f_high_hz + 5,
@@ -461,10 +468,10 @@ def panel_case(ax, case: dict, report, stats):
         below = rows[~rows.operating & (rows.score >= lo) & (rows.f_low_hz < f1)
                      & (rows.f_high_hz > f0)]
         for _, r in below.iterrows():
-            C.draw_missed(ax, r, t0)
+            C.draw_missed(ax, r, t0, lw=BOX_LW, alpha=BOX_ALPHA)
         if len(below):
             DRAWN.add("missed")
-    drawn = C.draw_detections(ax, rows, fish, t0)
+    drawn = C.draw_detections(ax, rows, fish, t0, lw=BOX_LW, alpha_scale=BOX_ALPHA)
     # removed harmonic copies far above the band are simply not in view
     in_band = drawn[~(drawn.drawn_as.isin(["harmonic", "duplicate"]) & (drawn.f_low_hz > f1))]
     check_inside(in_band, below, t0, t1, f0, f1, case["snippet"])
@@ -689,12 +696,13 @@ def prevalence(report, stats):
 
 def key(fig):
     """The symbols drawn, in one centred line at the top."""
+    box = {"lw": BOX_LW, "alpha": BOX_ALPHA}  # the panels' box style
     items = [
-        ("boxdot", {}, "detection"),
-        ("boxdot", {"color": C.UNASSIGNED_COLOR}, "unassigned"),
-        ("box", {"color": C.DROPPED_COLOR, "ls": C.DROPPED_LS, "alpha": C.DROPPED_ALPHA},
-         "removed"),
-        ("box", {"color": C.MISSED_COLOR, "ls": C.MISSED_LS}, "below threshold"),
+        ("boxdot", box, "detection"),
+        ("boxdot", {**box, "color": C.UNASSIGNED_COLOR}, "unassigned"),
+        ("box", {**box, "color": C.DROPPED_COLOR, "ls": C.DROPPED_LS,
+                 "alpha": C.DROPPED_ALPHA * BOX_ALPHA}, "removed"),
+        ("box", {**box, "color": C.MISSED_COLOR, "ls": C.MISSED_LS}, "below threshold"),
         ("track", {}, "track"),
         ("track", {"ls": C.FILLED_LS}, "interpolated"),
         ("label", {}, "hand label"),

@@ -544,9 +544,10 @@ def draw_box(ax, row: pd.Series, t_ref: float, ec=BOX_COLOR, ls="-", lw: float =
                     clip_on=False)
 
 
-def draw_missed(ax, row: pd.Series, t_ref: float, lw: float = BOX_LW) -> None:
+def draw_missed(ax, row: pd.Series, t_ref: float, lw: float = BOX_LW,
+                alpha: float = 1.0) -> None:
     """A detection below the operating threshold (not part of the output)."""
-    draw_box(ax, row, t_ref, MISSED_COLOR, ls=MISSED_LS, lw=lw, marker=False)
+    draw_box(ax, row, t_ref, MISSED_COLOR, ls=MISSED_LS, lw=lw, marker=False, alpha=alpha)
 
 
 def detection_kinds(rows: pd.DataFrame, fish: dict, *,
@@ -565,14 +566,16 @@ def detection_kinds(rows: pd.DataFrame, fish: dict, *,
 
 def draw_detections(ax, rows: pd.DataFrame, fish: dict, t_ref: float, *,
                     lw: float = BOX_LW, show_dropped: bool = True,
-                    ms: float = 2.8) -> pd.DataFrame:
-    """Draw every operating detection; returns the rows with their style kind."""
+                    ms: float = 2.8, alpha_scale: float = 1.0) -> pd.DataFrame:
+    """Draw every operating detection; returns the rows with their style kind.
+    ``alpha_scale`` multiplies the box edges' opacity (markers stay opaque)."""
     out = detection_kinds(rows, fish, show_dropped=show_dropped)
     for _, row in out.iterrows():
         if row.drawn_as is None:
             continue
         st = box_style(row, fish)
-        draw_box(ax, row, t_ref, st["ec"], st["ls"], lw=lw, ms=ms, alpha=st["alpha"],
+        draw_box(ax, row, t_ref, st["ec"], st["ls"], lw=lw, ms=ms,
+                 alpha=st["alpha"] * alpha_scale,
                  marker=st["kind"] not in ("harmonic", "duplicate"))
     return out
 
@@ -677,7 +680,7 @@ def key_strip(fig, x: float, y: float, items: list[tuple[str, dict, str]], *,
             c = st.get("color", "white")
             if kind in ("box", "boxdot"):
                 ax.add_patch(Rectangle((0.22, 0.16), 0.56, 0.68, fill=False, ec=c,
-                                       ls=st.get("ls", "-"), lw=BOX_LW,
+                                       ls=st.get("ls", "-"), lw=st.get("lw", BOX_LW),
                                        alpha=st.get("alpha", 1.0)))
                 if kind == "boxdot":
                     ax.plot(0.5, 0.36, "o", ms=2.6, mfc=c, mec="k", mew=0.45)
