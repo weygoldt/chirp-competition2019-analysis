@@ -86,7 +86,7 @@ TRIAL_FILES = [
     ("chirp_ids_rcnn.npy", True),
     ("analysis/ids.npy", False),  # fish identities of the rise detection
     ("analysis/rise_idx.npy", False),  # rises (frequency rises) per fish
-    ("{date}.csv", False),  # BORIS annotations (chases, contacts), annotated trials only
+    ("{date}.csv", False),  # original annotations (chases, contacts; made with BORIS), annotated trials only
     ("LED_frames.npy", False),  # LED flashes in the video (frames)
     ("led_idxs.csv", False),  # LED flashes in the recording (samples)
     ("{date}_0_times.dat", False),  # video frame times
@@ -246,7 +246,7 @@ recordings/                    the data folder of the competitions, as the code 
   id_meta.csv                  fish metadata (group, weights, lengths)
   order_meta.csv               competitions in order: group, fish, winner, experience
   recordings.csv               duration, sampling rate, samples and electrodes per recording
-  README.txt                   the original data README (Raab et al. 2021); see BORIS below
+  README.txt                   the original data README (Raab et al. 2021); see "Annotation codes" below
   YYYY-MM-DD-HH_MM/            one folder per recording
     fund_v.npy, ident_v.npy,   frequency tracks (wavetracker): frequency (Hz), fish identity
     idx_v.npy, times.npy       (NaN = unassigned) and time index of every track point, and
@@ -264,7 +264,7 @@ recordings/                    the data folder of the competitions, as the code 
     chirp_ids_rcnn.npy
     analysis/ids.npy,          frequency rises: fish identities and rise indices
     analysis/rise_idx.npy
-    YYYY-MM-DD.csv             behavioral annotations (BORIS), annotated trials only
+    YYYY-MM-DD.csv             original behavioral annotations (Raab et al., 2021), annotated trials only
     LED_frames.npy,            synchronization: frames of the LED flashes in the video and
     led_idxs.csv               samples of the same flashes in the recording
     YYYY-MM-DD_0_times.dat     time stamps of the video frames
@@ -286,7 +286,7 @@ with gap-filled tracks); only the operating threshold, and with it the
 
 ## Notes
 
-- **BORIS codes.** In the annotation files, `Behavior` is 0 for a chase onset,
+- **Annotation codes.** In the original annotation files (made with BORIS), `Behavior` is 0 for a chase onset,
   1 for a chase offset and 2 for a physical contact (the original README.txt says
   1--3; the files use 0--2). `Start (s)` is video time; the analysis maps it to
   recording time with the LED flashes (`LED_frames.npy`, `led_idxs.csv`), as
