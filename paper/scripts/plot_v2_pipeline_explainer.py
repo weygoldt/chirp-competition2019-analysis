@@ -29,14 +29,17 @@ B   post-processing removes a box on the second harmonic and a duplicate box
     recommended candidates of find_examples_sw.py, taken 2026-11-29 when the
     author said "continue" without naming others): kept boxes solid, removed ones dashed and
     translucent;
-C   the decoder's estimates (calibrated) of a small and a big chirp of one
-    detector tile (2020-05-29-10_00; v2 chirps 2085 and 2086) as
-    double-headed arrows, next to their instantaneous-frequency
-    traces extracted from the raw recording: two independent estimates. The
-    decoder outputs four scalars per box (height, FWHM, 10 % width,
-    undershoot), each with a calibrated SD (``chirpdetector.params``:
-    ``ParamNet`` predicts a mean and a log-variance per target); the SDs are
-    in the caption, not drawn.
+C   what the four parameters of the decoder measure (height, FWHM, 10 %
+    width, undershoot), on the instantaneous-frequency traces of a small and
+    a big chirp of one detector tile (2020-05-29-10_00; v2 chirps 2085 and
+    2086), extracted from the raw recording. The double-headed arrows span
+    the measures as ``chirpdetector.params.truth`` defines them, read off
+    the trace; they are not the decoder's estimates (author, 2026-12-01: the
+    figure shows what the measures are). Their tips end ``ARROW_PAD_PT``
+    short of their targets. The height and undershoot arrows stand beside
+    the peak and trough, with a dotted line at the peak's or trough's
+    level. The decoder's estimates of both chirps (with their calibrated
+    SDs) are printed and in the stats, not drawn.
 
 Round 3 (author, 2026-11-25): no colour bars, no keys in B and C, no
 tolerance brackets (B full width), all boxes solid in one line width,
@@ -69,7 +72,6 @@ import json
 import matplotlib.pyplot as plt
 import numpy as np
 import seaborn as sns
-from matplotlib.legend_handler import HandlerBase
 from matplotlib.lines import Line2D
 from matplotlib.patches import FancyArrowPatch
 
@@ -119,11 +121,18 @@ DOT_COLOR = "#8c8c8c"  # single EOD periods
 DOT_MS = 2.4
 SCHEMA_COLOR = "#6e6e6e"  # the schematic chirp of the "Parameters" thumbnail
 SCHEMA_FILL = "#e6e6e6"
-# C: the height arrow this far [ms] after the trace's peak (the big chirp's
-# peak sits on its steep rising flank, which would hide an arrow there)
-HEIGHT_ARROW_DT_MS = {"small": 0.0, "big": 7.0}
-ARROW_GAP_PT = 1.2  # white gap between an arrowhead's tip and the trace [pt]
+# C: an arrow's tips end this far [pt] short of what they point at (the centre
+# line of the trace, of the baseline or of a level line)
+ARROW_PAD_PT = 2.0
+# C: the height and undershoot arrows stand at these times [ms], in free space
+# left of the peak and trough (the big chirp's are narrower than an arrowhead;
+# at the small chirp's peak the arrow would cross the width arrows); a level
+# line connects them. The small chirp's undershoot is too shallow for an arrow.
+HEIGHT_ARROW_T_MS = {"small": -32.0, "big": -72.0}
+UNDERSHOOT_ARROW_T_MS = {"big": 18.0}
+LEVEL_STYLE = {"color": "k", "lw": 0.5, "ls": ":", "zorder": 0}  # baseline, level lines
 DIM_LW, DIM_MS = 0.7, 5.5  # double-headed arrows of C: line width, head size
+UNDERSHOOT_MS = 3.4  # smaller heads: the undershoot is only ~10 pt deep
 
 # ---------------------------------------------------------------------------
 # layout [cm]: every row from L to R; groups separated by GROUP_GAP
@@ -166,21 +175,6 @@ def dim_arrow(ax, xy0, xy1, *, shrink_a=0.0, shrink_b=0.0, zorder=1.5, transform
                                  zorder=zorder, clip_on=False, joinstyle="miter",
                                  capstyle="butt", **kw))
 
-
-class DoubleArrowHandler(HandlerBase):
-    """Legend handle: a double-headed arrow as drawn in C."""
-
-    def create_artists(self, legend, orig_handle, xdescent, ydescent, width, height,
-                       fontsize, trans):
-        y = 0.5 * height - ydescent
-        arrow = FancyArrowPatch((-xdescent, y), (-xdescent + width, y), arrowstyle="<|-|>",
-                                mutation_scale=DIM_MS, lw=DIM_LW, color="k", shrinkA=0,
-                                shrinkB=0, transform=trans)
-        return [arrow]
-
-
-class DoubleArrowKey:
-    """Placeholder handle for the legend entry of the estimates."""
 
 
 def detect_data() -> dict:
@@ -384,37 +378,21 @@ def panel_duplicate(ax):
 
 
 # ---------------------------------------------------------------------------
-# C: decoder estimates next to the frequency trace
+# C: the decoder's parameters, defined on the frequency trace
 # ---------------------------------------------------------------------------
 def crossings(t, df, ipk, level):
-    """Trace times where it falls below ``level`` on either side of the peak."""
-    above = df >= level
-    a = ipk
-    while a > 0 and above[a - 1]:
-        a -= 1
-    b = ipk
-    while b < len(df) - 1 and above[b + 1]:
-        b += 1
-    return t[a], t[b]
-
-
-def points_per_unit(ax) -> tuple[float, float]:
-    """Points per data unit along x and y (linear axes, limits set)."""
-    fig_w, fig_h = ax.figure.get_size_inches()
-    bb = ax.get_position()
-    (x0, x1), (y0, y1) = ax.get_xlim(), ax.get_ylim()
-    return bb.width * fig_w * 72 / (x1 - x0), bb.height * fig_h * 72 / (y1 - y0)
-
-
-def tip_shrink(clearance_pt: float) -> float:
-    """How far [pt] to set an arrowhead's tip back so that it ends at least
-    ``ARROW_GAP_PT`` from the trace's edge, given the distance between the
-    estimate's end and the trace's centre line (positive: the tip stays clear
-    of the trace)."""
-    return max(0.0, ARROW_GAP_PT + TRACE_LW / 2 - clearance_pt)
+    """Times where the trace crosses ``level`` on either side of the peak,
+    interpolated linearly (as ``chirpdetector.params.truth`` does)."""
+    below = df < level
+    i = np.flatnonzero(below[:ipk])[-1]
+    j = ipk + np.flatnonzero(below[ipk:])[0]
+    return (float(np.interp(level, df[[i, i + 1]], t[[i, i + 1]])),
+            float(np.interp(level, df[[j, j - 1]], t[[j, j - 1]])))
 
 
 def panel_trace(ax, traces, meta, key, row, xlim_ms, report):
+    """A chirp's frequency trace with the four parameters as arrows spanning
+    the measures on the trace (the decoder's estimates only go to ``report``)."""
     t = traces[f"{key}_t_s"] * 1e3
     base = meta[key]["trace_baseline_hz"]
     df = traces[f"{key}_freq_hz"] - base
@@ -426,69 +404,44 @@ def panel_trace(ax, traces, meta, key, row, xlim_ms, report):
     # it, as in the small chirp, they would otherwise be hidden)
     ax.plot(tp[m], fp[m], ".", ms=DOT_MS, color=DOT_COLOR, mew=0, zorder=3.5,
             rasterized=True)
-    ax.axhline(0, color="k", lw=0.5, ls=":", zorder=0)
+    ax.axhline(0, **LEVEL_STYLE)
     ax.set_xlim(*xlim_ms)
-    ppx, ppy = points_per_unit(ax)
 
-    height, hsd = row.height_hz, row.height_sd_hz
-    fwhm, fsd = row.fwhm_s * 1e3, row.fwhm_sd_s * 1e3
-    w10, wsd = row.width10_s * 1e3, row.width10_sd_s * 1e3
-    under, usd = row.undershoot_hz, row.undershoot_sd_hz
     inside = (t > xlim_ms[0]) & (t < xlim_ms[1])
     ipk = np.flatnonzero(inside)[np.nanargmax(df[inside])]
-    t_pk, trace_peak = float(t[ipk]), float(df[ipk])
+    t_pk, peak = float(t[ipk]), float(df[ipk])
+    after = inside & (t > t_pk)
+    i_tr = np.flatnonzero(after)[np.nanargmin(df[after])]
+    t_tr, trough = float(t[i_tr]), float(df[i_tr])
     span = np.diff(xlim_ms)[0]
-    yr = np.diff(ax.get_ylim())[0]
-    out = {"trace_peak_hz": trace_peak, "trace_peak_t_ms": t_pk,
-           "decoder": {"height_hz": [height, hsd], "fwhm_ms": [fwhm, fsd],
-                       "width10_ms": [w10, wsd], "undershoot_hz": [under, usd]},
-           "arrow_shrink_pt": {}}
-    base_clear = ARROW_GAP_PT + 0.25  # from the dotted baseline (0.5 pt)
-    # widths at 50 % and 10 % of the decoded height, centred on the trace's
-    # own crossings of that level (the decoder estimates no timing); the
-    # arrowheads stop ARROW_GAP_PT short of the trace
-    for frac, w, name in ((0.5, fwhm, "FWHM"), (0.1, w10, r"10\,\% width")):
-        level = frac * height
+    overhang = 0.025 * span  # of a level line beyond its arrow
+    out = {"trace_peak_hz": peak, "trace_peak_t_ms": t_pk,
+           "trace_trough_hz": trough, "trace_trough_t_ms": t_tr,
+           "decoder": {"height_hz": [row.height_hz, row.height_sd_hz],
+                       "fwhm_ms": [row.fwhm_s * 1e3, row.fwhm_sd_s * 1e3],
+                       "width10_ms": [row.width10_s * 1e3, row.width10_sd_s * 1e3],
+                       "undershoot_hz": [row.undershoot_hz, row.undershoot_sd_hz]}}
+    pad = {"shrink_a": ARROW_PAD_PT, "shrink_b": ARROW_PAD_PT}
+    # widths at 50 % and 10 % of the height, between the trace's crossings
+    for frac, name in ((0.5, "FWHM"), (0.1, r"10\,\% width")):
+        level = frac * peak
         a, b = crossings(t, df, ipk, level)
-        c = 0.5 * (a + b)
-        lo, hi = c - w / 2, c + w / 2
-        sa, sb = tip_shrink((lo - a) * ppx), tip_shrink((b - hi) * ppx)
-        dim_arrow(ax, (lo, level), (hi, level), shrink_a=sa, shrink_b=sb)
+        dim_arrow(ax, (a, level), (b, level), **pad)
         ax.text(b + 0.05 * span, level, name, ha="left", va="center", fontsize="small")
-        out[f"trace_crossings_ms_{name}"] = [float(a), float(b)]
-        out["arrow_shrink_pt"][name] = [round(sa, 2), round(sb, 2)]
-    # height: from the baseline to the decoded height at (just after) the
-    # trace's peak, behind the trace, which crosses it
-    th = t_pk + HEIGHT_ARROW_DT_MS[key]
-    trace_at = float(np.interp(th, t, df))
-    st = tip_shrink((height - trace_at) * ppy)
-    dim_arrow(ax, (th, 0.0), (th, height), shrink_a=base_clear, shrink_b=st)
-    out["arrow_shrink_pt"]["height"] = [round(base_clear, 2), round(st, 2)]
-    out["height_arrow_t_ms"] = th
-    if key == "big":  # above the per-period dots, right of the arrow
-        ax.text(th + 0.04 * span, height + 0.06 * yr, "height", ha="left",
-                va="center", fontsize="small")
-    else:
-        ax.text(th + 0.05 * span, height, "height", ha="left", va="center",
+        out[f"trace_crossings_ms_{name}"] = [a, b]
+    # height: from the baseline to the level of the trace's peak
+    th = HEIGHT_ARROW_T_MS[key]
+    ax.plot([th - overhang, t_pk], [peak, peak], **LEVEL_STYLE)
+    dim_arrow(ax, (th, 0.0), (th, peak), **pad)
+    ax.annotate("height", (th, peak), (0, 2.5), textcoords="offset points",
+                ha="center", va="bottom", fontsize="small")
+    # undershoot: from the baseline to the level of the trough after the peak
+    if key in UNDERSHOOT_ARROW_T_MS:
+        tu = UNDERSHOOT_ARROW_T_MS[key]
+        ax.plot([tu - overhang, t_tr], [trough, trough], **LEVEL_STYLE)
+        dim_arrow(ax, (tu, 0.0), (tu, trough), ms=UNDERSHOOT_MS, **pad)
+        ax.text(t_tr + 0.04 * span, trough, "undershoot", ha="left", va="center",
                 fontsize="small")
-    if under > 0.05 * height:
-        # undershoot: an arrow from the baseline down to the decoded
-        # undershoot, where the trace has come back up to a quarter of it
-        # after its trough (the trough itself is too narrow for an arrow; a
-        # second head at the baseline would sit on the trace); label below
-        after = (t > t_pk) & (t < xlim_ms[1])
-        i_tr = np.flatnonzero(after)[np.nanargmin(df[after])]
-        j = i_tr + np.flatnonzero(df[i_tr:] >= -under / 4)[0]
-        tu = float(t[j])
-        ax.add_patch(FancyArrowPatch((tu, 0.0), (tu, -under), arrowstyle="-|>",
-                                     mutation_scale=DIM_MS, lw=DIM_LW, color="k",
-                                     shrinkA=0, shrinkB=0, zorder=1.5, clip_on=False))
-        ax.text(tu - 0.01 * span, -under - 0.012 * yr, "undershoot", ha="left",
-                va="top", fontsize="small")
-        out["undershoot_drawn"] = True
-        out["undershoot_arrow_t_ms"] = tu
-    else:
-        out["undershoot_drawn"] = False
     ax.set_xlabel("Time [ms]")
     report[key] = out
 
@@ -559,7 +512,7 @@ def main() -> None:
     for ax, title in ((ax_c1, "harmonic"), (ax_c2, "duplicate")):
         ax.text(0.5, 1.04, title, transform=ax.transAxes, ha="center", va="bottom")
     ax_d1.set_ylim(-14, 86)
-    ax_d2.set_ylim(-150, 545)  # the single-window decoder's height of the big chirp: 471 Hz
+    ax_d2.set_ylim(-110, 480)  # every single EOD period of the window (-99 to 459 Hz)
     panel_trace(ax_d1, traces, tmeta, "small", by_tile.loc[tile["ids"]["small"]], (-40, 40),
                 report)
     panel_trace(ax_d2, traces, tmeta, "big", by_tile.loc[tile["ids"]["big"]], (-100, 150),
@@ -569,16 +522,14 @@ def main() -> None:
     for ax in (ax_d1, ax_d2):
         ax.set_ylabel(r"EOD$f$ $-$ baseline [Hz]")
         sns.despine(ax=ax, offset=3, trim=True)
-    key = DoubleArrowKey()
     handles = [
         Line2D([], [], color=TRACE_COLOR, lw=TRACE_LW),
         Line2D([], [], ls="none", marker=".", ms=DOT_MS + 1.2, mfc=DOT_COLOR, mec="none"),
-        key,
     ]
-    # one line above both C panels, at the height of B's titles
-    ax_d1.legend(handles=handles, labels=["trace", "single EOD periods", "estimate"],
-                 handler_map={DoubleArrowKey: DoubleArrowHandler()},
-                 loc="lower left", bbox_to_anchor=(-0.02, 1.0), frameon=False, ncol=3,
+    # one line above both C panels, at the height of B's titles; the arrows
+    # are labelled directly
+    ax_d1.legend(handles=handles, labels=["trace", "single EOD periods"],
+                 loc="lower left", bbox_to_anchor=(-0.02, 1.0), frameon=False, ncol=2,
                  handlelength=1.6, columnspacing=1.6, borderaxespad=0.15,
                  borderpad=0.0)
 
@@ -609,7 +560,8 @@ def main() -> None:
 
 
 def caption_stats(detection, report) -> dict:
-    """The numbers of the caption: snippets, boxes, scores and estimates of the panels."""
+    """The numbers of the panels: snippets, boxes, scores, and the decoder's estimates of
+    C's chirps (not drawn)."""
     harm, dup = report["C_harmonic"], report["C_duplicate"]
 
     def decoder(key):

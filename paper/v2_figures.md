@@ -301,6 +301,15 @@ Rules of the v2 figures (`v2_fig_common.py`; second design round):
     counted chirp (centres within 50 ms), 47 chirps (43 %) without a
     detection, 12 detections without a counted chirp; 48 boxes span 2-4
     counted chirps; 10 boxes below the threshold (0.64-0.78).
+- **Explainer, panel C, 2026-12-01** (author: show what the measures are,
+  not what the decoder produces). The arrows of `plot_v2_pipeline_explainer`
+  C span height, FWHM, 10 % width and undershoot on the trace itself, as
+  `chirpdetector.params.truth` defines them, instead of the decoder's
+  estimates (big chirp: height 379 Hz instead of 471 Hz). Every tip ends
+  2 pt short of its target (`ARROW_PAD_PT`); the height and undershoot
+  arrows stand left of the peak and trough, a dotted line marking the
+  level. No "estimate" key (the arrows are labelled); right axis -110 to
+  480 Hz. The caption draft below predates this.
 
 ## Numbers and their sources
 
