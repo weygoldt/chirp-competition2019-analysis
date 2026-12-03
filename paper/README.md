@@ -284,14 +284,16 @@ runs (0.5, 0.8, 0.9) in `paper/output/compare/comparison.md`.
 input of the analyses except the raw recordings, the videos and the caches
 computed from them (about 1.7 TB) into one folder of about 4.5 GB: per
 recording the wavetracker tracks (without `sign_v`), the detections of the
-three threshold runs (from the `*_recal1` runs; the trial-folder copies must be
-identical or the build stops), rises, grid configuration, BORIS annotations,
+three threshold runs of the primary pipeline (now `competition2019_v3_gapfill*`,
+file names `rtdetr_sw_gapfill*`; the trial-folder copies must be identical or
+the build stops), rises, grid configuration, BORIS annotations,
 LED synchronization and video frame times; the trial and fish metadata; the
 re-labeled chases and the Fig. 1 extractions (`inputs/`); and the data of the
 detection pipeline at their `$CHIRP_DATA` paths (`pipeline/`: chirp templates,
 detection metadata, gap-filled tracks, evaluation outputs, simulated test
-scenes and training chirps, dataset manifests, decoder evaluation, expert
-labels). It writes `README.md` (layout and file descriptions), `MANIFEST.tsv`
+scenes and training chirps, dataset manifests, the detector's training record,
+decoder evaluation, expert labels with the sampling design of their
+sessions). It writes `README.md` (layout and file descriptions), `MANIFEST.tsv`
 (sha256 of every file), `package.json` (sources, commits, counts) and
 `recordings/recordings.csv` (durations, from the detection metadata). Run it
 from the main checkout (it reads the git-ignored `paper/inputs/`; elsewhere set
