@@ -89,7 +89,7 @@ chain_reattack() {     # main text Fig. 8 (receiver_before_after) and its supple
                        # (needs chain interchase's obs.csv and the offset window; 30-45 min on 4 cores, ~1 GB)
   heavy reattack-hazard 8G stats_reattack_hazard.py   # piecewise-exponential Poisson GLMMs (9 fits)
   heavy reattack-matched 4G stats_reattack_matched.py # triggers vs matched moments, bootstrap, surrogates (~3 min)
-  step plot_receiver_before_after.py      # raster (A), not yet re-attacked vs matched (B), previous intervals (C)
+  step plot_receiver_before_after.py      # excerpt (A), after the chirp vs matched (B), previous intervals (C)
   step plot_receiver_matched_checks.py    # supplement: triggered rates, all chirps, surrogates and the trap
 }
 

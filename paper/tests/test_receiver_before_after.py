@@ -1,5 +1,5 @@
 """plot_receiver_before_after: the previous-interval panel (C: rows, within-competition weights, medians,
-per-competition ratios), the raster (A) and the inputs of the matched panel (B) on synthetic data."""
+per-competition ratios), the excerpt (A) and the inputs of the matched panel (B) on synthetic data."""
 
 from __future__ import annotations
 
@@ -102,29 +102,55 @@ def test_primary_intervals_are_those_with_a_previous_interval():
         rba.primary_intervals(intervals().drop(columns=["first_chirp"]))
 
 
-def test_raster_rows_are_a_seeded_sample_sorted_by_length():
-    iv = pd.concat([intervals()] * 10, ignore_index=True).assign(length=np.arange(50.0, 0.0, -1.0))
-    a, b = rba.raster_rows(iv, 12, seed=3), rba.raster_rows(iv, 12, seed=3)
-    pd.testing.assert_frame_equal(a, b)
-    assert len(a) == 12 and a["length"].is_monotonic_increasing and a.index.is_unique
-    assert not rba.raster_rows(iv, 12, seed=4).index.equals(a.index)
-    with pytest.raises(ValueError):
-        rba.raster_rows(iv, 51)
+def run_of_chases(first_chirp=(np.nan, 24.0, np.nan), length=(9.0, 10.0, 12.0)):
+    """Chases 4-7 of one competition, 2 s long; the loser's first chirp after the second one's offset."""
+    rows, on = [], 0.0
+    for k, L in enumerate((*length, 30.0)):
+        rows.append({rba.COMP: "r1", "chase": 4 + k, "onset": on, "offset": on + 2, "end": on + 2 + L, "length": L,
+                     "event": 1, "first_chirp": (*first_chirp, np.nan)[k]})
+        on += 2 + L
+    return pd.DataFrame(rows)  # offsets 2, 13, 25, 39
 
 
-def test_raster_counts_each_kind_of_interval():
+def test_excerpt_finds_the_chirp_and_the_next_chases():
+    rows, k0, s = rba.excerpt(run_of_chases(first_chirp=(np.nan, 16.0, np.nan)), "r1", 4, 3)
+    assert list(rows.index) == [4, 5, 6] and k0 == 1 and s == pytest.approx(3.0)
+    assert rows["next_offset"].tolist() == [13.0, 25.0, 39.0]
+
+
+def test_excerpt_refuses_intervals_that_are_not_matched():
+    with pytest.raises(ValueError, match="not all in"):
+        rba.excerpt(run_of_chases(), "r1", 4, 4)  # no chase after the last interval
+    with pytest.raises(ValueError, match="1 expected"):
+        rba.excerpt(run_of_chases(first_chirp=(np.nan,) * 3), "r1", 4, 3)
+    with pytest.raises(ValueError, match="1 expected"):
+        rba.excerpt(run_of_chases(first_chirp=(5.0, 16.0, np.nan)), "r1", 4, 3)
+    with pytest.raises(ValueError, match="not matched"):  # the first interval ended before the chirp's 9.5 s
+        rba.excerpt(run_of_chases(first_chirp=(np.nan, 22.5, np.nan)), "r1", 4, 3)
+    with pytest.raises(ValueError, match="not matched"):  # already chirped at the offset (a chirp in the chase)
+        rba.excerpt(run_of_chases(first_chirp=(1.0, 16.0, np.nan)), "r1", 4, 3)
+
+
+def test_excerpt_panels_draw_every_chase():
     import matplotlib
 
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt
 
-    fig, ax = plt.subplots()
-    counts = rba.raster_panel(ax, intervals(), {"r1": np.array([92.0, 98.0, 103.0, 130.0])}, left_edge=-5.0)
+    rows, k0, s = rba.excerpt(run_of_chases(first_chirp=(np.nan, 16.0, np.nan)), "r1", 4, 3)
+    fig, (a, b) = plt.subplots(2)
+    rba.excerpt_panel(a, rows, np.array([16.0]))
+    rba.aligned_panel(b, rows, k0, s)
+    labels = [t.get_text() for t in b.texts]
     plt.close(fig)
-    # 0: switch at 3 s; 1: tail chirp (98) -> at the offset; 2: no counted chirp, 80 s (> 60: clipped);
-    # 3: none, censored at 30 s; 4: the chirp at 92 lies before the offset - 5 s: not counted
-    assert counts == {"n_rows": 5, "n_clipped": 1, "n_chirped_at_offset": 1, "n_chirped_after_offset": 1,
-                      "n_no_chirp": 3, "n_censored": 1}
+    assert len(a.collections) == 4 + 1  # four chases, one set of chirps
+    assert len(b.collections) == 2 * 3 + 1  # two chases per interval, the chirp
+    assert labels[:3] == ["2", "1", "3"]  # the interval with the chirp on top
+
+
+def test_hr_draws_need_the_posterior(tmp_path):
+    with pytest.raises(FileNotFoundError):
+        rba.hr_draws("primary", "chirped", tmp_path)
 
 
 def test_loser_chirps_by_recording_sorted():
