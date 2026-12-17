@@ -161,6 +161,15 @@ def test_the_excerpt_comes_from_the_primary_run(tmp_path, monkeypatch):
     assert rows["role"].tolist() == ["matched", "chirp", "matched"] and chirps.tolist() == [16.0, 17.0]
 
 
+def test_excerpt_summary_is_accepted_by_the_stats_file():
+    from manuscript_stats import _clean
+
+    out = rba.summarise_excerpt(rba.excerpt(run_of_chases(), "r1", 4, 3, 2), np.array([16.0, 17.0, 90.0]))
+    assert _clean(out, "receiver_before_after.excerpt") == out
+    assert (out["interval"], out["n_matched"], out["n_chirped"], out["n_chirps"]) == (2, 2, 1, 2)
+    assert out["chirp_s"] == pytest.approx(3.0) and out["span_s"] == pytest.approx(39.0)
+
+
 def test_excerpt_panels_group_the_rows():
     import matplotlib
 

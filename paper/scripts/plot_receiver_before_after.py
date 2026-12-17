@@ -255,6 +255,17 @@ def excerpt(iv: pd.DataFrame, recording: str, first_chase: int, n_intervals: int
     return rows
 
 
+def summarise_excerpt(rows: pd.DataFrame, chirps: np.ndarray) -> dict:
+    """Panel A's numbers (write_stats-ready: numbers only; the recording is named in ``EXCERPT``)."""
+    t0, t1 = float(rows["onset"].iloc[0]), float(rows["next_offset"].iloc[-1])
+    k0 = int(np.flatnonzero(rows["role"] == "chirp")[0])
+    return {"first_chase": int(rows.index[0]), "n_intervals": int(len(rows)), "interval": k0 + 1,
+            "chirp_s": float(rows["switch"].iloc[k0]), "n_matched": int((rows["role"] == "matched").sum()),
+            "n_chirped": int(np.isfinite(rows["switch"]).sum()),
+            "n_chirps": int(((chirps >= t0) & (chirps <= t1)).sum()), "span_s": t1 - t0,
+            "length_s": [float(x) for x in rows["length"]]}
+
+
 # ---------------------------------------------------------------------------
 # figure
 # ---------------------------------------------------------------------------
@@ -525,13 +536,7 @@ def main() -> None:
         fig.savefig(p, dpi=300)
     plt.close(fig)
     stats = {"window_s": list(window), "previous": summarise_previous(ev),
-             "excerpt": {**EXCERPT, "chirp_s": float(rows["switch"].iloc[EXCERPT["interval"] - 1]),
-                         "n_matched": int((rows["role"] == "matched").sum()),
-                         "n_chirped": int(np.isfinite(rows["switch"]).sum()),
-                         "n_chirps": int(((rec_chirps >= rows["onset"].iloc[0])
-                                          & (rec_chirps <= rows["next_offset"].iloc[-1])).sum()),
-                         "span_s": float(rows["next_offset"].iloc[-1] - rows["onset"].iloc[0]),
-                         "length_s": [float(x) for x in rows["length"]]},
+             "excerpt": summarise_excerpt(rows, rec_chirps),
              "hr_shown": shown}
     print(json.dumps(stats, indent=1))
     print("\n".join(map(str, paths)))
