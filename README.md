@@ -73,7 +73,8 @@ to use other ones.
 | `labels/` | the author's labels: `emitters/` (real), `human_benchmark_*`, `benchmark/` (truth, model outputs, reports) |
 | `eval/real_labels_365` | detection on the 365 real labels |
 | `detections/` | production and dry runs of `chirpdetector run` |
-| `release/models-v1` | the released bundles (GitHub release `models-v1` of chirpdetector) |
+| `release/models-v1` | the released bundles of the three-window detector (GitHub release `models-v1` of chirpdetector) |
+| `release/models-v2` | the released bundles of the single-window detector, the paper's (GitHub release `models-v2`, defaults of chirpdetector 2.1.0), with the release notes |
 
 ## Reproduce
 

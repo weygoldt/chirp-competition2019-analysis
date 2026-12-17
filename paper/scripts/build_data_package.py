@@ -108,6 +108,9 @@ class Item:
 _SOURCE_RUN = PIPE["source_run"]
 _SCENES = PIPE["train_scenes"]
 _SIM_TEST = f"{_SCENES}/test/*"
+_DETECTOR_RUN = Path(PIPE["detector"]).parents[1].as_posix()  # runs/<run> (final/bundle inside)
+# the chirpdetector release with the pipeline's models (the package README names it)
+MODELS_RELEASE = {"sw": ("models-v2", "2.1.0")}.get(PIPELINE_NAME)
 PIPELINE = [  # (glob under CHIRP_DATA, kind)
     ("templates/v4/**/*", "chirp templates"),
     (f"{_SOURCE_RUN}/*/meta.json", "detection metadata (source run)"),
@@ -115,6 +118,7 @@ PIPELINE = [  # (glob under CHIRP_DATA, kind)
     (f"{_SOURCE_RUN}_gapfill/*/tracks_gapfill.npz", "gap-filled tracks"),
     *[(f"detections/{run}/*/meta.json", "detection metadata") for _, run, _ in RUNS.values()],
     (f"{PIPE['detector']}/*.json", "detector configuration"),
+    (f"{_DETECTOR_RUN}/final/fit.json", "detector training record"),  # summarize_pipeline
     (f"{PIPE['sim_eval']}/sim_test_predictions_flagged.parquet", "detector evaluation"),
     (f"{PIPE['sim_eval']}/sim_test_after/**/*", "detector evaluation"),
     *[(f"{PIPE['sim_dataset']}/{f}", "simulated dataset")
@@ -129,7 +133,9 @@ PIPELINE = [  # (glob under CHIRP_DATA, kind)
     ("labels/benchmark/human_benchmark_v*_truth.*", "expert labels: blind benchmark"),
     *[(g, "expert labels: real recordings")  # not tracks_gapfill/ (display copies)
       for g in ("labels/real_v1/README.md", f"{PIPE['real_session']}/**/*",
-                "labels/real_v1/truth/**/*", "labels/real_v1/review/**/*")],
+                "labels/real_v1/truth/**/*", "labels/real_v1/review/**/*",
+                # the sampling frame and items behind report_sw (its verdicts: candidates_scored.csv)
+                *(["labels/real_v1/sw/**/*"] if PIPELINE_NAME == "sw" else []))],
     ("eval/real_labels_365/labels/**/*", "expert labels: real recordings"),
     ("background/v2/manifest.csv", "background segments (list)"),
 ]
@@ -286,7 +292,7 @@ with gap-filled tracks); only the operating threshold, and with it the
 
 ## Notes
 
-- **Annotation codes.** In the original annotation files (made with BORIS), `Behavior` is 0 for a chase onset,
+{models_note}- **Annotation codes.** In the original annotation files (made with BORIS), `Behavior` is 0 for a chase onset,
   1 for a chase offset and 2 for a physical contact (the original README.txt says
   1--3; the files use 0--2). `Start (s)` is video time; the analysis maps it to
   recording time with the LED flashes (`LED_frames.npy`, `led_idxs.csv`), as
@@ -311,6 +317,22 @@ with gap-filled tracks); only the operating threshold, and with it the
 """
 
 
+def models_note() -> str:
+    """Which published models made the detections (empty: not published as a release)."""
+    if MODELS_RELEASE is None:
+        return ""
+    release, version = MODELS_RELEASE
+    detector, decoder = (json.loads((CHIRP_DATA / PIPE[k] / "bundle.json").read_text())["weights_sha256"]
+                         for k in ("detector", "decoder"))
+    return (
+        f"- **Detector and parameter network.** The detections were made with the models of the\n"
+        f"  chirpdetector release `{release}` (weights sha256 `{detector[:12]}` and `{decoder[:12]}`;\n"
+        f"  https://github.com/weygoldt/chirpdetector/releases/tag/{release}), the default models of\n"
+        f"  chirpdetector {version}. Emitters were then reassigned with gap-filled tracks, and the\n"
+        f"  operating threshold set, by the analysis repository.\n"
+    )
+
+
 def write_readme(root: Path, info: dict, n_files: int) -> None:
     pipeline_lines = "".join(
         f"  {pattern:<29}{kind}\n" for pattern, kind in PIPELINE if not pattern.startswith("templates/")
@@ -321,7 +343,7 @@ def write_readme(root: Path, info: dict, n_files: int) -> None:
         n_files=n_files, size=human(info["counts"]["bytes"]), pipeline_lines=pipeline_lines,
         det_05=RUNS["0.5"][0], det_08=RUNS["0.8"][0], det_09=RUNS["0.9"][0],
         sim_dataset=PIPE["sim_dataset"], train_scenes=PIPE["train_scenes"],
-        excluded="; ".join(info["excluded"]),
+        excluded="; ".join(info["excluded"]), models_note=models_note(),
         license=os.environ.get("PACKAGE_LICENSE", "To be decided by the authors (e.g. CC BY 4.0); cite the paper."),
     )
     (root / "README.md").write_text(text)
@@ -419,6 +441,7 @@ def main() -> None:
         "built": dt.datetime.now().isoformat(timespec="seconds"),
         "sources": {"recordings": str(DATA_ROOT), "chirp_data": str(CHIRP_DATA), "inputs": str(INPUTS)},
         "pipeline": PIPELINE_NAME,
+        "models_release": MODELS_RELEASE and dict(zip(("models", "chirpdetector"), MODELS_RELEASE, strict=True)),
         "runs": {t: {"detections": name, "run": run} for t, (name, run, _) in RUNS.items()},
         "excluded": list(EXCLUDED) + ["raw recordings (traces-grid1.raw)", "videos (*.avi)", "spectrogram caches"],
         "code": {

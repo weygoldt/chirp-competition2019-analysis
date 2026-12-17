@@ -1,5 +1,11 @@
 # Status (2026-11-13)
 
+> **Since then:** production is the single-window detector since 2026-11-27
+> (`experiments/production_v3/run_switch.sh`, run `competition2019_v3`). Its
+> models are the GitHub release `models-v2` of chirpdetector (2026-12-01), the
+> defaults of chirpdetector 2.1.0. The rest of this page describes the state
+> of 2026-11-13.
+
 The v2 pipeline is finished: the libraries, the training data, the final
 detector and decoder, their evaluations, the human benchmark, and the
 production run over the 2019/2020 tube competition recordings
