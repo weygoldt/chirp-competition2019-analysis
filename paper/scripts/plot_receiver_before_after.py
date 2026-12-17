@@ -1,10 +1,11 @@
 """Figure (main text, Fig. 9): the loser's chirps do not change when the winner chases again.
 
-A   the comparison, on a real excerpt (``EXCERPT``). Top: consecutive chases (indigo) of one competition, the
-    intervals between them numbered, one loser chirp (teal). Bottom: the same intervals aligned at the end of the
-    chase before them. The wait from the chirp to the next chase (teal) is compared with the wait from the same
-    time since the chase offset in the other intervals (dark gray, from the open circle), in which the winner had
-    not chased again and the loser had not chirped yet (``stats_reattack_matched.py``).
+A   the comparison, on a real excerpt (``EXCERPT``). Top: consecutive chases (indigo) and all loser chirps (teal)
+    of one competition, the intervals between the chases numbered. Bottom: the same intervals aligned at the end
+    of the chase before them. Thick lines are the waiting times compared for one chirp: from that chirp to the next
+    chase (teal), and from the same time since the chase offset (open circle) in the intervals in which the winner
+    had not chased again and the loser had not chirped yet (dark gray; up to their own first chirp, if any), as in
+    ``stats_reattack_matched.py``. The intervals whose loser had already chirped (bottom rows) are not compared.
 B   after the chirp: fraction of intervals without a new chase, against time since the loser's first chirp after
     the offset (teal) and since the matched moments (gray). Weighted Kaplan-Meier; bands 2.5-97.5 % of resamples
     of the competitions (bootstrap). Dotted: the matched curve raised to the power 0.5, i.e. what a chirp that
@@ -37,7 +38,7 @@ from scipy.stats import gaussian_kde
 import reattack_matched as rm
 from manuscript_stats import write_stats
 from offset_window import offset_window
-from paper_config import FIGURES, OUT, PROCESSED
+from paper_config import FIGURES, OUT, PRIMARY_OUT, PROCESSED
 from style import letter_subplots, loser_color, other_color, set_light_style
 
 NAME = "plot_receiver_before_after"
@@ -63,18 +64,19 @@ APPEASE_HR = 0.5  # B: the dotted reference, a chirp that halves the chase rate
 APPEASE_LS = (0, (1.2, 1.2))
 ANNOT_FS = "small"  # 6.7 pt at the 8-pt base
 
-# A: six consecutive intervals, all still waiting when the loser of one of them chirped (3.7 s after the offset).
-EXCERPT = {"recording": "2020-05-18-10_00", "first_chase": 15, "n_intervals": 6}
+# A: nine consecutive intervals with typical loser chirping (28 chirps, most of them around a chase offset; chirps
+# in 7 of 9 intervals), from the primary run. ``interval``: the one (counted from 1) whose first chirp is compared with matched moments.
+EXCERPT = {"recording": "2020-05-19-10_00", "first_chase": 98, "n_intervals": 9, "interval": 5}
 BAR_H = 0.52  # height of a chase bar (rows are 1 apart)
-ROW_GAP = 0.75  # extra space below the interval with the chirp
-ALIGNED_XLIM = (-8.0, 32.0)
-SCALE_S = 20
+ROW_GAP = 0.6  # extra space between the groups of rows
+ALIGNED_XLIM = (-8.0, 41.0)
+SCALE_S = 30
 
 # Layout [cm]. A over the full width (the excerpt above its aligned intervals); B and C below, the same size.
-W_CM, H_CM = 17.4, 12.9
+W_CM, H_CM = 17.4, 13.9
 LEFT, FULL_W = 1.25, 15.95
-STRIP_BOTTOM, STRIP_H = 11.65, 0.5
-ROW1_BOTTOM, ROW1_H = 7.5, 3.0
+STRIP_BOTTOM, STRIP_H = 12.65, 0.5
+ROW1_BOTTOM, ROW1_H = 7.5, 4.3
 ROW2_BOTTOM, ROW2_H = 1.15, 4.25
 C_X, BC_W = 10.1, 7.1
 LETTER_DX, LETTER_DY = 0.95, 0.45
@@ -222,25 +224,35 @@ def hr_draws(fit: str, covariate: str, hazard_dir=HAZARD_DIR) -> np.ndarray:
     return np.exp(np.asarray(az.from_netcdf(path).posterior[covariate]).reshape(-1))
 
 
-def excerpt(iv: pd.DataFrame, recording: str, first_chase: int, n_intervals: int) -> tuple[pd.DataFrame, int, float]:
-    """``n_intervals`` consecutive intervals of a recording (one row each, with the next chase's offset as
-    ``next_offset``), the position of the one whose loser chirps after the offset, and that chirp's time since
-    the offset (s). Raises unless the others are matched to it: no new chase and no counted chirp at s yet."""
+def primary_excerpt(primary_out=PRIMARY_OUT) -> tuple[pd.DataFrame, np.ndarray]:
+    """A's excerpt and the loser chirps of its competition, from the primary run in every run: the excerpt is an
+    illustration, and at another detection threshold its chirps may be missing."""
+    processed = primary_out / "data" / "processed"
+    iv = primary_intervals(pd.read_csv(processed / "reattack_hazard" / "intervals.csv"))
+    chirps = loser_chirps(pd.read_csv(processed / "reattack_matched" / "loser_chirps.csv"))
+    return excerpt(iv, **EXCERPT), chirps[EXCERPT["recording"]]
+
+
+def excerpt(iv: pd.DataFrame, recording: str, first_chase: int, n_intervals: int, interval: int) -> pd.DataFrame:
+    """``n_intervals`` consecutive intervals of a recording, one row each, with the next chase's offset
+    (``next_offset``), the time since the offset at which the loser had chirped (``switch``, inf if never) and
+    the row's role in the matched comparison for the first chirp of ``interval`` (counted from 1): ``chirp``,
+    ``matched`` (at that time no new chase and no counted chirp yet) or ``other``."""
     g = iv[iv[COMP] == recording].set_index("chase").sort_index()
     want = range(first_chase, first_chase + n_intervals + 1)
     if not set(want) <= set(g.index):
         raise ValueError(f"{recording}: chases {want.start}-{want.stop - 1} are not all in the interval table")
     rows = g.loc[first_chase:first_chase + n_intervals - 1].copy()
     rows["next_offset"] = g.loc[first_chase + 1:first_chase + n_intervals, "offset"].to_numpy()
-    sw = rm.switch_times(rows.reset_index())
-    k = np.flatnonzero(np.isfinite(sw) & (sw > 0))
-    if len(k) != 1:
-        raise ValueError(f"{len(k)} intervals of the excerpt have a first chirp after the offset (1 expected)")
-    k0, others = int(k[0]), np.arange(n_intervals) != k[0]
-    s = float(sw[k0])
-    if not ((rows["length"].to_numpy()[others] > s) & (sw[others] > s)).all():
-        raise ValueError("an interval of the excerpt is not matched to the chirp")
-    return rows, k0, s
+    rows["switch"] = rm.switch_times(rows.reset_index())
+    s = float(rows["switch"].iloc[interval - 1])
+    if not (np.isfinite(s) and s > 0):
+        raise ValueError(f"interval {interval} has no first chirp after the offset")
+    rows["role"] = np.where((rows["length"] > s) & (rows["switch"] > s), "matched", "other")
+    rows.iloc[interval - 1, rows.columns.get_loc("role")] = "chirp"
+    if not (rows["role"] == "matched").any():
+        raise ValueError("no interval of the excerpt is matched to the chirp")
+    return rows
 
 
 # ---------------------------------------------------------------------------
@@ -299,8 +311,8 @@ def _chase_bar(ax, start, end, y, h=BAR_H) -> None:
     ax.fill_between([start, end], y - h / 2, y + h / 2, color=CHASE_C, alpha=CHASE_ALPHA, lw=0, zorder=2)
 
 
-def _chirp_tick(ax, t, y, h) -> None:
-    ax.vlines(t, y - h / 2, y + h / 2, color=CHIRP_C, lw=1.3, zorder=5)
+def _chirp_ticks(ax, t, y, h) -> None:
+    ax.vlines(t, y - h / 2, y + h / 2, color=CHIRP_C, lw=0.9, zorder=5)
 
 
 def excerpt_panel(ax, rows: pd.DataFrame, chirps: np.ndarray) -> None:
@@ -308,14 +320,14 @@ def excerpt_panel(ax, rows: pd.DataFrame, chirps: np.ndarray) -> None:
     t0, t1 = float(rows["onset"].iloc[0]), float(rows["next_offset"].iloc[-1])
     for start, end in [(t0, rows["offset"].iloc[0]), *zip(rows["end"], rows["next_offset"])]:
         _chase_bar(ax, start - t0, end - t0, 0, 1.0)
-    c = chirps[(chirps >= t0) & (chirps <= t1)] - t0
-    _chirp_tick(ax, c, 0, 1.0)
+    _chirp_ticks(ax, chirps[(chirps >= t0) & (chirps <= t1)] - t0, 0, 1.0)
     for k, (off, end) in enumerate(zip(rows["offset"], rows["end"]), 1):
-        ax.text((off + end) / 2 - t0, 0, str(k), ha="center", va="center", fontsize=ANNOT_FS, color=MUTED)
+        ax.text((off + end) / 2 - t0, -0.62, str(k), ha="center", va="top", fontsize=ANNOT_FS, color=MUTED)
+    first = float(rows.loc[rows["role"] == "chirp", "first_chirp"].iloc[0])
     ax.text(0, 0.62, "chase", color=CHASE_C, fontsize=ANNOT_FS, ha="left", va="bottom")
-    ax.text(c[0], 0.62, "loser chirp", color=CHIRP_C, fontsize=ANNOT_FS, ha="center", va="bottom")
-    ax.plot([t1 - t0 - SCALE_S, t1 - t0], [-0.95, -0.95], color="k", lw=1.0, solid_capstyle="butt", clip_on=False)
-    ax.text(t1 - t0 - SCALE_S / 2, -1.1, f"{SCALE_S} s", ha="center", va="top", fontsize=ANNOT_FS)
+    ax.text(first - t0, 0.62, "loser chirps", color=CHIRP_C, fontsize=ANNOT_FS, ha="center", va="bottom")
+    ax.plot([t1 - t0 - SCALE_S, t1 - t0], [0.85, 0.85], color="k", lw=1.0, solid_capstyle="butt", clip_on=False)
+    ax.text(t1 - t0 - SCALE_S / 2, 1.0, f"{SCALE_S} s", ha="center", va="bottom", fontsize=ANNOT_FS)
     ax.set_xlim(0, t1 - t0)
     ax.set_ylim(-0.5, 0.5)
     ax.set_xticks([])
@@ -323,32 +335,42 @@ def excerpt_panel(ax, rows: pd.DataFrame, chirps: np.ndarray) -> None:
     sns.despine(ax=ax, left=True, bottom=True)
 
 
-def aligned_panel(ax, rows: pd.DataFrame, k0: int, s: float) -> None:
-    """A, bottom: the excerpt's intervals aligned at the chase offset, the one with the chirp on top."""
-    order = [k0] + [k for k in range(len(rows)) if k != k0]
-    ys = [0.0] + [j + ROW_GAP for j in range(1, len(rows))]
-    for k, y in zip(order, ys):
-        r = rows.iloc[k]
-        L = float(r["length"])
-        _chase_bar(ax, max(r["onset"] - r["offset"], ALIGNED_XLIM[0]), 0, y)
-        _chase_bar(ax, L, r["next_offset"] - r["offset"], y)
-        ax.plot([0, s], [y, y], color="0.7", lw=0.8, zorder=1, solid_capstyle="butt")
-        ax.plot([s, L], [y, y], color=CHIRP_C if k == k0 else NONE_C, lw=2.2, zorder=3, solid_capstyle="butt")
-        if k == k0:
-            _chirp_tick(ax, s, y, BAR_H + 0.25)
-        else:
-            ax.plot([s], [y], "o", ms=3.4, mfc="w", mec=NONE_C, mew=0.9, zorder=6)
-        ax.text(ALIGNED_XLIM[0] - 0.5, y, str(k + 1), ha="right", va="center", fontsize=ANNOT_FS, color=MUTED)
-    ax.plot([s, s], [0.45, ys[-1] - 0.2], color=CHIRP_C, lw=0.6, ls="--", zorder=1)
-    ax.text((s + float(rows["length"].iloc[k0])) / 2, -0.17, "time to next chase", color=CHIRP_C, fontsize=ANNOT_FS,
-            ha="center", va="bottom")
-    first = rows.iloc[order[1]]
-    ax.text(float(first["next_offset"] - first["offset"]) + 0.8, ys[1], "same moment, no chirp yet", color=NONE_C,
-            fontsize=ANNOT_FS, ha="left", va="center")
+def aligned_panel(ax, rows: pd.DataFrame, chirps: np.ndarray) -> None:
+    """A, bottom: the excerpt's intervals aligned at the chase offset: the one with the chirp, the matched ones,
+    the others. Thick lines: the waiting times that are compared."""
+    s = float(rows.loc[rows["role"] == "chirp", "switch"].iloc[0])
+    numbered = rows.assign(number=np.arange(1, len(rows) + 1))
+    y, y_first, y_last = 0.0, {}, {}
+    for role in ("chirp", "matched", "other"):
+        for _, r in numbered[numbered["role"] == role].iterrows():
+            off, L = float(r["offset"]), float(r["length"])
+            _chase_bar(ax, max(r["onset"] - off, ALIGNED_XLIM[0]), 0, y)
+            _chase_bar(ax, L, min(r["next_offset"] - off, ALIGNED_XLIM[1]), y)
+            ax.plot([0, L], [y, y], color="0.7", lw=0.8, zorder=1, solid_capstyle="butt")
+            if role == "chirp":
+                ax.plot([s, L], [y, y], color=CHIRP_C, lw=2.2, zorder=3, solid_capstyle="butt")
+                x_mid = (s + L) / 2
+            elif role == "matched":
+                ax.plot([s, min(L, r["switch"])], [y, y], color=NONE_C, lw=2.2, zorder=3, solid_capstyle="butt")
+                ax.plot([s], [y], "o", ms=3.4, mfc="w", mec=NONE_C, mew=0.9, zorder=6)
+            c = chirps[(chirps >= r["onset"]) & (chirps <= r["next_offset"])] - off
+            _chirp_ticks(ax, c[(c >= ALIGNED_XLIM[0]) & (c <= ALIGNED_XLIM[1])], y, BAR_H + 0.2)
+            ax.text(ALIGNED_XLIM[0] - 0.6, y, str(r["number"]), ha="right", va="center", fontsize=ANNOT_FS,
+                    color=MUTED)
+            y_first.setdefault(role, (y, min(r["next_offset"] - off, ALIGNED_XLIM[1])))
+            y_last[role] = y
+            y += 1
+        y += ROW_GAP
+    ax.plot([s, s], [0.45, y_last["matched"] - 0.2], color=CHIRP_C, lw=0.6, ls="--", zorder=1)
+    ax.text(x_mid, -0.4, "time to next chase", color=CHIRP_C, fontsize=ANNOT_FS, ha="center", va="bottom")
+    for role, words, color in (("matched", "same moment, no chirp yet", NONE_C), ("other", "already chirped", MUTED)):
+        if role in y_first:
+            ax.text(y_first[role][1] + 0.8, y_first[role][0], words, color=color, fontsize=ANNOT_FS, ha="left",
+                    va="center")
     ax.set_xlim(*ALIGNED_XLIM)
-    ax.set_ylim(ys[-1] + 0.5, -0.5)
+    ax.set_ylim(y - 1 - ROW_GAP + 0.5, -0.5)
     ax.set_yticks([])
-    ax.set_xticks([0, 10, 20, 30])
+    ax.set_xticks([0, 10, 20, 30, 40])
     ax.set_xlabel("Time since chase offset [s]")
     sns.despine(ax=ax, left=True, offset=3)
 
@@ -453,7 +475,7 @@ def interval_panel(ax, ev: pd.DataFrame, w: pd.Series) -> dict:
     return medians
 
 
-def draw(rows, k0, s, chirps, curves, draws, ev):
+def draw(rows, chirps, curves, draws, ev):
     set_light_style()
     _rc_tweaks()
     fig = plt.figure(figsize=(W_CM / 2.54, H_CM / 2.54))
@@ -462,7 +484,7 @@ def draw(rows, k0, s, chirps, curves, draws, ev):
     ax_b = _axes_cm(fig, LEFT, ROW2_BOTTOM, BC_W, ROW2_H)
     ax_c = _axes_cm(fig, C_X, ROW2_BOTTOM, BC_W, ROW2_H)
     excerpt_panel(ax_a, rows, chirps)
-    aligned_panel(ax_a2, rows, k0, s)
+    aligned_panel(ax_a2, rows, chirps)
 
     survival_panel(ax_b, curves)
     survival_labels(ax_b, curves)
@@ -487,12 +509,11 @@ def main() -> None:
     iv = primary_intervals(pd.read_csv(HAZARD_DIR / "intervals.csv"))
     if len(iv) != summary["n_intervals"]:
         raise ValueError(f"{len(iv)} intervals vs {summary['n_intervals']} in reattack_matched (rerun it)")
-    chirps = loser_chirps(pd.read_csv(MATCHED_DIR / "loser_chirps.csv"))
-    rows, k0, s = excerpt(iv, **EXCERPT)
+    rows, rec_chirps = primary_excerpt()
     ev = analysed_events(pd.read_csv(OBS_DATA))
     draws = {"after": hr_draws(PRIMARY_FIT, PRIMARY_COV), "before": hr_draws(CONTROL_FIT, CONTROL_COV)}
 
-    fig, axes, shown = draw(rows, k0, s, chirps[EXCERPT["recording"]], curves, draws, ev)
+    fig, axes, shown = draw(rows, rec_chirps, curves, draws, ev)
     for key, fit in (("after", PRIMARY_FIT), ("before", CONTROL_FIT)):  # the insets show the numbers the text cites
         cited = model_hr(fit=fit)
         if not np.allclose([shown[key]["median"], *shown[key]["hdi"]], [cited["median"], *cited["hdi"]]):
@@ -504,7 +525,12 @@ def main() -> None:
         fig.savefig(p, dpi=300)
     plt.close(fig)
     stats = {"window_s": list(window), "previous": summarise_previous(ev),
-             "excerpt": {**EXCERPT, "chirp_interval": k0 + 1, "chirp_s": s,
+             "excerpt": {**EXCERPT, "chirp_s": float(rows["switch"].iloc[EXCERPT["interval"] - 1]),
+                         "n_matched": int((rows["role"] == "matched").sum()),
+                         "n_chirped": int(np.isfinite(rows["switch"]).sum()),
+                         "n_chirps": int(((rec_chirps >= rows["onset"].iloc[0])
+                                          & (rec_chirps <= rows["next_offset"].iloc[-1])).sum()),
+                         "span_s": float(rows["next_offset"].iloc[-1] - rows["onset"].iloc[0]),
                          "length_s": [float(x) for x in rows["length"]]},
              "hr_shown": shown}
     print(json.dumps(stats, indent=1))

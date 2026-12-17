@@ -102,50 +102,81 @@ def test_primary_intervals_are_those_with_a_previous_interval():
         rba.primary_intervals(intervals().drop(columns=["first_chirp"]))
 
 
-def run_of_chases(first_chirp=(np.nan, 24.0, np.nan), length=(9.0, 10.0, 12.0)):
-    """Chases 4-7 of one competition, 2 s long; the loser's first chirp after the second one's offset."""
+def run_of_chases(first_chirp=(np.nan, 16.0, np.nan), length=(9.0, 10.0, 12.0)):
+    """Chases 4-7 of one competition, 2 s long, offsets at 2, 13, 25 and 39 s (default lengths)."""
     rows, on = [], 0.0
     for k, L in enumerate((*length, 30.0)):
         rows.append({rba.COMP: "r1", "chase": 4 + k, "onset": on, "offset": on + 2, "end": on + 2 + L, "length": L,
                      "event": 1, "first_chirp": (*first_chirp, np.nan)[k]})
         on += 2 + L
-    return pd.DataFrame(rows)  # offsets 2, 13, 25, 39
+    return pd.DataFrame(rows)
 
 
-def test_excerpt_finds_the_chirp_and_the_next_chases():
-    rows, k0, s = rba.excerpt(run_of_chases(first_chirp=(np.nan, 16.0, np.nan)), "r1", 4, 3)
-    assert list(rows.index) == [4, 5, 6] and k0 == 1 and s == pytest.approx(3.0)
-    assert rows["next_offset"].tolist() == [13.0, 25.0, 39.0]
+def test_excerpt_assigns_the_roles_of_the_matched_comparison():
+    rows = rba.excerpt(run_of_chases(), "r1", 4, 3, 2)  # chirp 3 s after the second offset
+    assert list(rows.index) == [4, 5, 6] and rows["next_offset"].tolist() == [13.0, 25.0, 39.0]
+    assert rows["switch"].tolist() == [np.inf, 3.0, np.inf]
+    assert rows["role"].tolist() == ["matched", "chirp", "matched"]
+    # chirped in the chase (from the offset on) or before that moment: not matched; chirped later: matched
+    assert rba.excerpt(run_of_chases((1.0, 16.0, 29.0)), "r1", 4, 3, 2)["role"].tolist() == ["other", "chirp", "matched"]
+    assert rba.excerpt(run_of_chases((4.0, 16.0, 29.0)), "r1", 4, 3, 2)["role"].tolist() == ["other", "chirp", "matched"]
+    # the next chase came before that moment (9.5 s): not matched
+    assert rba.excerpt(run_of_chases((np.nan, 22.5, np.nan)), "r1", 4, 3, 2)["role"].tolist() == [
+        "other", "chirp", "matched"]
 
 
-def test_excerpt_refuses_intervals_that_are_not_matched():
+def test_excerpt_refuses_windows_without_a_comparison():
     with pytest.raises(ValueError, match="not all in"):
-        rba.excerpt(run_of_chases(), "r1", 4, 4)  # no chase after the last interval
-    with pytest.raises(ValueError, match="1 expected"):
-        rba.excerpt(run_of_chases(first_chirp=(np.nan,) * 3), "r1", 4, 3)
-    with pytest.raises(ValueError, match="1 expected"):
-        rba.excerpt(run_of_chases(first_chirp=(5.0, 16.0, np.nan)), "r1", 4, 3)
-    with pytest.raises(ValueError, match="not matched"):  # the first interval ended before the chirp's 9.5 s
-        rba.excerpt(run_of_chases(first_chirp=(np.nan, 22.5, np.nan)), "r1", 4, 3)
-    with pytest.raises(ValueError, match="not matched"):  # already chirped at the offset (a chirp in the chase)
-        rba.excerpt(run_of_chases(first_chirp=(1.0, 16.0, np.nan)), "r1", 4, 3)
+        rba.excerpt(run_of_chases(), "r1", 4, 4, 2)  # no chase after the last interval
+    with pytest.raises(ValueError, match="no first chirp after"):
+        rba.excerpt(run_of_chases(), "r1", 4, 3, 1)
+    with pytest.raises(ValueError, match="no first chirp after"):  # a chirp in the chase counts from the offset
+        rba.excerpt(run_of_chases((1.0, 16.0, np.nan)), "r1", 4, 3, 1)
+    with pytest.raises(ValueError, match="matched"):
+        rba.excerpt(run_of_chases((1.0, 16.0, 24.0)), "r1", 4, 3, 2)
 
 
-def test_excerpt_panels_draw_every_chase():
+def test_excerpt_roles_agree_with_the_matched_comparison():
+    """The rows drawn as matched are the controls that reattack_matched uses for that trigger."""
+    import reattack_matched as rm
+
+    iv = run_of_chases((4.0, 16.0, 29.0))
+    rows = rba.excerpt(iv, "r1", 4, 3, 2)
+    f = rm.matched_followups(iv.iloc[:3], rm.first_chirp_triggers(iv.iloc[:3]))
+    mine = f[(f["group"] == rm.CONTROL) & (f["set"] == f.loc[(f["group"] == rm.TRIGGER) & (f["interval"] == 1), "set"].iloc[0])]
+    assert iv.loc[mine["interval"], "chase"].tolist() == rows.index[rows["role"] == "matched"].tolist()
+    r = rows[rows["role"] == "matched"].iloc[0]
+    assert mine["exit"].iloc[0] == pytest.approx(min(r["length"], r["switch"]) - 3.0)  # up to its own first chirp
+
+
+def test_the_excerpt_comes_from_the_primary_run(tmp_path, monkeypatch):
+    processed = tmp_path / "data" / "processed"
+    for d in ("reattack_hazard", "reattack_matched"):
+        (processed / d).mkdir(parents=True)
+    run_of_chases().assign(prev_interval=5.0).to_csv(processed / "reattack_hazard" / "intervals.csv", index=False)
+    pd.DataFrame({rba.COMP: "r1", "time_s": [17.0, 16.0]}).to_csv(
+        processed / "reattack_matched" / "loser_chirps.csv", index=False)
+    monkeypatch.setattr(rba, "EXCERPT", {"recording": "r1", "first_chase": 4, "n_intervals": 3, "interval": 2})
+    rows, chirps = rba.primary_excerpt(tmp_path)
+    assert rows["role"].tolist() == ["matched", "chirp", "matched"] and chirps.tolist() == [16.0, 17.0]
+
+
+def test_excerpt_panels_group_the_rows():
     import matplotlib
 
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt
 
-    rows, k0, s = rba.excerpt(run_of_chases(first_chirp=(np.nan, 16.0, np.nan)), "r1", 4, 3)
+    chirps = np.array([1.0, 16.0, 17.0])
+    rows = rba.excerpt(run_of_chases((1.0, 16.0, np.nan)), "r1", 4, 3, 2)
     fig, (a, b) = plt.subplots(2)
-    rba.excerpt_panel(a, rows, np.array([16.0]))
-    rba.aligned_panel(b, rows, k0, s)
+    rba.excerpt_panel(a, rows, chirps)
+    rba.aligned_panel(b, rows, chirps)
     labels = [t.get_text() for t in b.texts]
     plt.close(fig)
     assert len(a.collections) == 4 + 1  # four chases, one set of chirps
-    assert len(b.collections) == 2 * 3 + 1  # two chases per interval, the chirp
-    assert labels[:3] == ["2", "1", "3"]  # the interval with the chirp on top
+    assert labels[:3] == ["2", "3", "1"]  # the chirp, the matched moment, the interval that had already chirped
+    assert labels[3:] == ["time to next chase", "same moment, no chirp yet", "already chirped"]
 
 
 def test_hr_draws_need_the_posterior(tmp_path):
